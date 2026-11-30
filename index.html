@@ -1299,6 +1299,7 @@
             toSide: 1 - heldSide,
             progress: 0,
             duration: this.levelConfig.flightDuration,
+            missedCatchAttempt: false,
             x: 0,
             y: 0,
             vx: 0,
@@ -1420,7 +1421,7 @@
         let candidate = null;
         let closestDist = Infinity;
         for (const b of this.balls) {
-          if (b.state === 'FLYING' && b.toSide === side && b.progress > 0.5) {
+          if (b.state === 'FLYING' && b.toSide === side && b.progress > 0.5 && !b.missedCatchAttempt) {
             const dist = this.getDistanceToHand(b, side);
             if (dist <= maxCatchDist && dist < closestDist) {
               closestDist = dist;
@@ -1441,10 +1442,26 @@
           return;
         }
 
-        // 3. Empty air tap feedback (minor twitch without penalizing unless a ball drops)
+        // 3. Single-chance catch rule: if a ball is heading toward this hand and the player taps too early,
+        // mark that ball as blown/uncatchable so button-mashing cannot catch it later!
+        let incomingTarget = null;
+        let highestProgress = -1;
+        for (const b of this.balls) {
+          if (b.state === 'FLYING' && b.toSide === side && !b.missedCatchAttempt && b.progress > highestProgress) {
+            highestProgress = b.progress;
+            incomingTarget = b;
+          }
+        }
+
         hand.animType = 'THROW';
         hand.animTimer = 0;
-        this.spawnFloatingText(hand.x, hand.y - 45, 'TOO EARLY!', 'rgba(255,255,255,0.65)');
+
+        if (incomingTarget) {
+          incomingTarget.missedCatchAttempt = true;
+          this.spawnFloatingText(hand.x, hand.y - 45, 'TOO EARLY! FUMBLED!', '#ff595e');
+        } else {
+          this.spawnFloatingText(hand.x, hand.y - 45, 'EMPTY HAND!', 'rgba(255,255,255,0.65)');
+        }
       }
 
       throwBall(ball, fromSide) {
@@ -1453,6 +1470,7 @@
         hand.animTimer = 0;
 
         ball.state = 'FLYING';
+        ball.missedCatchAttempt = false;
         ball.fromSide = fromSide;
         // Every thrown ball travels in a parabola across the air to the opposite hand
         ball.toSide = 1 - fromSide;
@@ -1628,7 +1646,7 @@
             } else {
               const maxCatchDist = this.getCatchMaxDistance();
               for (const b of this.balls) {
-                if (b.state === 'FLYING' && b.toSide === side && b.progress > 0.5) {
+                if (b.state === 'FLYING' && b.toSide === side && b.progress > 0.5 && !b.missedCatchAttempt) {
                   const dist = this.getDistanceToHand(b, side);
                   if (dist <= maxCatchDist) {
                     const proximity = 1 - dist / maxCatchDist;
